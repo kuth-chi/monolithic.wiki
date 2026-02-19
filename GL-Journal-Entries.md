@@ -410,3 +410,10 @@ POST /api/v1/businesses/{id}/gl/journal-entries/{id}/reverse
 # → 201 Created  JE-2026-00002  Status: Reversal
 #    Original JE-2026-00001 → Status: Reversed
 ```
+
+---
+
+## Related Pages
+
+- [Financial Reports](Financial-Reports) — P&L, Balance Sheet, and Trial Balance generated from posted journal entries with multi-currency IAS 21 translation
+- [Identity](Identity) — permission model (`finance:read`, `finance:write`) used by GL endpoints
