@@ -7,17 +7,18 @@ This guide explains how to build feature modules on top of the **Platform Founda
 ## Table of Contents
 
 1. [Core Concepts](#1-core-concepts)
-2. [Creating a New Module](#2-creating-a-new-module)
-3. [Multi-Tenant Context](#3-multi-tenant-context)
-4. [Using the Template Engine](#4-using-the-template-engine)
-5. [Using the Theme Engine](#5-using-the-theme-engine)
-6. [Using Feature Flags](#6-using-feature-flags)
-7. [Sending Notifications](#7-sending-notifications)
-8. [User Preferences & Dashboard Widgets](#8-user-preferences--dashboard-widgets)
-9. [Platform Constants & Cache Keys](#9-platform-constants--cache-keys)
-10. [Controllers & Permissions](#10-controllers--permissions)
-11. [Database Migrations](#11-database-migrations)
-12. [Common Mistakes & Checklist](#12-common-mistakes--checklist)
+2. [Module Integration Contract](#2-module-integration-contract)
+3. [Creating a New Module](#3-creating-a-new-module)
+4. [Multi-Tenant Context](#4-multi-tenant-context)
+5. [Using the Template Engine](#5-using-the-template-engine)
+6. [Using the Theme Engine](#6-using-the-theme-engine)
+7. [Using Feature Flags](#7-using-feature-flags)
+8. [Sending Notifications](#8-sending-notifications)
+9. [User Preferences & Dashboard Widgets](#9-user-preferences--dashboard-widgets)
+10. [Platform Constants & Cache Keys](#10-platform-constants--cache-keys)
+11. [Controllers & Permissions](#11-controllers--permissions)
+12. [Database Migrations](#12-database-migrations)
+13. [Common Mistakes & Checklist](#13-common-mistakes--checklist)
 
 ---
 
@@ -25,7 +26,7 @@ This guide explains how to build feature modules on top of the **Platform Founda
 
 ### Architecture Overview
 
-```
+```text
 HTTP Request
      │
      ▼
@@ -46,7 +47,7 @@ HTTP Request
 
 ### Project Layout Convention
 
-```
+```text
 Modules/
   YourFeature/
     Domain/               ← EF Core entities, enums, value objects
@@ -57,7 +58,84 @@ Modules/
 
 ---
 
-## 2. Creating a New Module
+## 2. Module Integration Contract
+
+Every plugin or application that integrates with the Platform Foundation **must** expose its surface area across exactly **two endpoint groups**. This is a hard architectural requirement — mixing settings and operations into a single controller is not permitted.
+
+```text
+┌─────────────────────────────────────────────────────────────────────┐
+│                    MODULE ENDPOINT SURFACE                          │
+│                                                                     │
+│  ┌─────────────────────────────┐  ┌──────────────────────────────┐  │
+│  │   PART 1 — SETTINGS         │  │  PART 2 — OPERATIONS         │  │
+│  │                             │  │                              │  │
+│  │  /api/v1/{module}/settings  │  │  /api/v1/{module}/{resource} │  │
+│  │                             │  │                              │  │
+│  │  • Admin / business-owner   │  │  • Day-to-day staff use      │  │
+│  │  • Enable / disable module  │  │  • CRUD on domain entities   │  │
+│  │  • Configure defaults       │  │  • Workflows & transactions  │  │
+│  │  • Seed reference data      │  │  • Reports & dashboards      │  │
+│  │  • Manage integrations      │  │  • Bulk operations           │  │
+│  │                             │  │                              │  │
+│  │  Permission suffix: :config │  │  Permission suffixes:        │  │
+│  │    {module}:settings:read   │  │    {module}:{res}:read       │  │
+│  │    {module}:settings:write  │  │    {module}:{res}:write      │  │
+│  │                             │  │    {module}:{res}:delete     │  │
+│  └─────────────────────────────┘  └──────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### Why Two Surfaces?
+
+| Reason | Detail |
+|---|---|
+| **Least-privilege access** | A warehouse operator needs `inventory:items:read` but must never reach `inventory:settings:write` |
+| **Role separation** | Settings are assigned to `BusinessAdmin` / `SystemAdmin` roles; operations to functional staff roles |
+| **Frontend separation** | Settings UI lives in the admin panel; operation UI lives in the daily workflow screens |
+| **Audit trail clarity** | All writes to the settings surface are high-value audit events |
+| **Feature-flag gating** | The settings surface can enable/disable the operations surface without code changes |
+
+### URL Patterns
+
+| Surface | Pattern | Example |
+|---|---|---|
+| **Settings** | `/api/v1/{module}/settings` | `/api/v1/inventory/settings` |
+| **Settings (business-scoped)** | `/api/v1/businesses/{businessId}/{module}/settings` | `/api/v1/businesses/{id}/inventory/settings` |
+| **Operations** | `/api/v1/{module}/{resource}` | `/api/v1/inventory/items` |
+| **Operations (nested)** | `/api/v1/{module}/{resource}/{id}/{sub-resource}` | `/api/v1/inventory/items/{id}/stock` |
+
+### Existing Module Examples
+
+| Module | Settings Controller | Operations Controllers |
+|---|---|---|
+| **Business** | `BusinessSettingsController` → `/businesses/{id}/settings` | `BusinessManagementController` → `/businesses` |
+| **Inventory** | _(warehouse configuration)_ → `/warehouses` | `InventoryController` → `/inventory/items`, `/inventory/stock` |
+| **Customers** | _(no module-level config yet)_ | `CustomersController` → `/customers` |
+| **Vendors** | _(no module-level config yet)_ | `VendorsController` → `/vendors` |
+| **Platform** | `FeatureFlagsController`, `ThemesController` | `NotificationsController`, `TemplatesController` |
+
+### Minimum Required Endpoints per Surface
+
+**Settings surface** (minimum):
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/v1/{module}/settings` | Read current configuration |
+| `PUT` | `/api/v1/{module}/settings` | Update configuration (upsert semantics) |
+
+**Operations surface** (minimum for a resource):
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/v1/{module}/{resource}` | List with pagination |
+| `GET` | `/api/v1/{module}/{resource}/{id}` | Get single record |
+| `POST` | `/api/v1/{module}/{resource}` | Create |
+| `PUT` | `/api/v1/{module}/{resource}/{id}` | Update |
+| `DELETE` | `/api/v1/{module}/{resource}/{id}` | Delete (soft-delete preferred) |
+
+---
+
+## 3. Creating a New Module
 
 ### Step 1 — Create the `IModule` implementation
 
@@ -121,7 +199,83 @@ public sealed class YourFeatureModule : IModule
 
 **That is all.** `ModuleRegistry` scans the assembly at startup, discovers `YourFeatureModule`, and calls `RegisterServices` and `ConfigurePipeline` in the correct dependency order. No other file needs to be changed.
 
-### Step 2 — Verify at runtime
+### Step 2 — Create the two controller files
+
+Create both controller files in `Controllers/V1/`. Keep them separate — do not merge into one class:
+
+**Settings Controller** — `YourFeatureSettingsController.cs`
+
+```csharp
+[ApiController]
+[Route("api/v1/your-feature/settings")]
+public sealed class YourFeatureSettingsController(
+    IYourFeatureSettingsService settings,
+    ITenantContext tenant) : ControllerBase
+{
+    [HttpGet]
+    [RequirePermission("your-feature:settings:read")]
+    public async Task<IActionResult> Get(CancellationToken ct)
+        => Ok(await settings.GetAsync(tenant.RequireBusinessId(), ct));
+
+    [HttpPut]
+    [RequirePermission("your-feature:settings:write")]
+    public async Task<IActionResult> Upsert(
+        [FromBody] UpsertYourFeatureSettingsRequest req, CancellationToken ct)
+        => Ok(await settings.UpsertAsync(req, ct));
+}
+```
+
+**Operations Controller** — `YourFeatureController.cs` (one controller per primary resource)
+
+```csharp
+[ApiController]
+[Route("api/v1/your-feature/items")]
+public sealed class YourFeatureController(
+    IYourFeatureService service,
+    ITenantContext tenant) : ControllerBase
+{
+    [HttpGet]
+    [RequirePermission("your-feature:items:read")]
+    public async Task<IActionResult> List(CancellationToken ct)
+        => Ok(await service.ListAsync(ct));
+
+    [HttpGet("{id:guid}")]
+    [RequirePermission("your-feature:items:read")]
+    public async Task<IActionResult> Get(Guid id, CancellationToken ct)
+    {
+        var item = await service.GetByIdAsync(id, ct);
+        return item is null ? NotFound() : Ok(item);
+    }
+
+    [HttpPost]
+    [RequirePermission("your-feature:items:write")]
+    public async Task<IActionResult> Create(
+        [FromBody] CreateYourItemRequest req, CancellationToken ct)
+    {
+        var created = await service.CreateAsync(req, ct);
+        return CreatedAtAction(nameof(Get), new { id = created.Id }, created);
+    }
+
+    [HttpPut("{id:guid}")]
+    [RequirePermission("your-feature:items:write")]
+    public async Task<IActionResult> Update(
+        Guid id, [FromBody] UpdateYourItemRequest req, CancellationToken ct)
+    {
+        var updated = await service.UpdateAsync(id, req, ct);
+        return updated is null ? NotFound() : Ok(updated);
+    }
+
+    [HttpDelete("{id:guid}")]
+    [RequirePermission("your-feature:items:delete")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        var deleted = await service.DeleteAsync(id, ct);
+        return deleted ? NoContent() : NotFound();
+    }
+}
+```
+
+### Step 3 — Verify at runtime
 
 ```
 GET /api/v1/platform/modules
@@ -138,6 +292,20 @@ Expect your module to appear in the response:
 }
 ```
 
+### Step 4 — Register permissions
+
+Seed both permission sets in the Identity module permission list:
+
+```
+your-feature:settings:read
+your-feature:settings:write
+your-feature:items:read
+your-feature:items:write
+your-feature:items:delete
+```
+
+Assign `settings:*` permissions to the `BusinessAdmin` / `SystemAdmin` roles only. Assign `items:*` permissions to the appropriate functional roles.
+
 ### Dependency Ordering Rules
 
 | Rule | Example |
@@ -148,7 +316,7 @@ Expect your module to appear in the response:
 
 ---
 
-## 3. Multi-Tenant Context
+## 4. Multi-Tenant Context
 
 `ITenantContext` is an HTTP-scoped service that resolves the current tenant from the **validated JWT** only. Never pass `businessId` as a method parameter from a controller — always read it from the context.
 
@@ -223,7 +391,7 @@ var businessId = tenant.RequireBusinessId();
 
 ---
 
-## 4. Using the Template Engine
+## 5. Using the Template Engine
 
 The template engine uses **Scriban** syntax with **scope fall-through**: User → Business → System. Templates are versioned and immutable once published.
 
@@ -324,7 +492,7 @@ if (error is not null)
 
 ---
 
-## 5. Using the Theme Engine
+## 6. Using the Theme Engine
 
 Each business has one active `ThemeProfile`. The engine falls back to the system default when no business override exists.
 
@@ -370,7 +538,7 @@ container.Background(theme.ColorBackground)
 
 ---
 
-## 6. Using Feature Flags
+## 7. Using Feature Flags
 
 Feature flags provide User → Business → System scope fall-through with Redis caching (5-minute TTL).
 
@@ -442,7 +610,7 @@ The service invalidates the relevant key automatically on `UpsertAsync` and `Del
 
 ---
 
-## 7. Sending Notifications
+## 8. Sending Notifications
 
 Use `INotificationService.SendAsync` to send Email, SMS, Push, or In-App notifications. Templates are resolved and rendered automatically.
 
@@ -539,7 +707,7 @@ services.AddScoped<INotificationChannel, SlackNotificationChannel>();
 
 ---
 
-## 8. User Preferences & Dashboard Widgets
+## 9. User Preferences & Dashboard Widgets
 
 ### Reading User Preferences
 
@@ -593,7 +761,7 @@ GET /api/v1/platform/widgets
 
 ---
 
-## 9. Platform Constants & Cache Keys
+## 10. Platform Constants & Cache Keys
 
 All shared string constants live in `PlatformConstants`. Use them instead of hardcoding strings.
 
@@ -632,7 +800,9 @@ private static string CacheKey(Guid businessId, string itemId)
 
 ---
 
-## 10. Controllers & Permissions
+## 11. Controllers & Permissions
+
+> **Reminder:** every module exposes exactly two controller surfaces — see [Section 2](#2-module-integration-contract) for the full contract.
 
 ### Permission Naming Convention
 
@@ -640,57 +810,101 @@ private static string CacheKey(Guid businessId, string itemId)
 {module}:{resource}:{action}
 ```
 
-Examples:
-- `your-feature:items:read`
-- `your-feature:items:write`
-- `your-feature:reports:export`
+| Surface | Actions | Example |
+|---|---|---|
+| Settings | `read`, `write` | `inventory:settings:read` |
+| Operations | `read`, `write`, `delete`, `export` | `inventory:items:read` |
 
-### Controller Pattern
+### Permission ↔ Role Assignment Matrix
 
-Follow the conventions used throughout the project — thin controllers that delegate directly to services:
+| Permission Pattern | Typical Roles |
+|---|---|
+| `{module}:settings:read` | `BusinessAdmin`, `SystemAdmin` |
+| `{module}:settings:write` | `BusinessAdmin`, `SystemAdmin` |
+| `{module}:{resource}:read` | All functional roles with access to this module |
+| `{module}:{resource}:write` | Staff roles authorized to create/update records |
+| `{module}:{resource}:delete` | Manager roles only |
+| `{module}:{resource}:export` | Reporting roles |
+
+### Settings Controller Pattern
 
 ```csharp
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-using Monolithic.Api.Modules.Platform.Core.Abstractions;
-using Monolithic.Api.Modules.YourFeature.Application;
-using Monolithic.Api.Modules.YourFeature.Contracts;
-
-namespace Monolithic.Api.Controllers.V1;
-
 [ApiController]
-[Route("api/v1/your-feature")]
-[Authorize]
-public sealed class YourFeatureController(
-    IYourFeatureService service,
+[Route("api/v1/your-feature/settings")]
+public sealed class YourFeatureSettingsController(
+    IYourFeatureSettingsService settings,
     ITenantContext tenant) : ControllerBase
 {
-    /// <summary>List items for the current business.</summary>
     [HttpGet]
-    [Authorize(Policy = "your-feature:items:read")]
-    public async Task<IActionResult> List(CancellationToken ct)
+    [RequirePermission("your-feature:settings:read")]
+    [ProducesResponseType<YourFeatureSettingsDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Get(CancellationToken ct)
+        => Ok(await settings.GetAsync(tenant.RequireBusinessId(), ct));
+
+    [HttpPut]
+    [RequirePermission("your-feature:settings:write")]
+    [ProducesResponseType<YourFeatureSettingsDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Upsert(
+        [FromBody] UpsertYourFeatureSettingsRequest req, CancellationToken ct)
+        => Ok(await settings.UpsertAsync(req, ct));
+}
+```
+
+### Operations Controller Pattern
+
+```csharp
+[ApiController]
+[Route("api/v1/your-feature/items")]
+public sealed class YourFeatureController(
+    IYourFeatureService service) : ControllerBase
+{
+    [HttpGet]
+    [RequirePermission("your-feature:items:read")]
+    [ProducesResponseType<IReadOnlyCollection<YourItemDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> List(
+        [FromQuery] Guid? businessId, CancellationToken ct)
+        => Ok(await service.ListAsync(businessId, ct));
+
+    [HttpGet("{id:guid}")]
+    [RequirePermission("your-feature:items:read")]
+    [ProducesResponseType<YourItemDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
     {
-        var items = await service.ListAsync(ct);
-        return Ok(items);
+        var item = await service.GetByIdAsync(id, ct);
+        return item is null ? NotFound() : Ok(item);
     }
 
-    /// <summary>Create a new item.</summary>
     [HttpPost]
-    [Authorize(Policy = "your-feature:items:write")]
+    [RequirePermission("your-feature:items:write")]
+    [ProducesResponseType<YourItemDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create(
         [FromBody] CreateYourItemRequest req, CancellationToken ct)
     {
         var created = await service.CreateAsync(req, ct);
-        return CreatedAtAction(nameof(Get), new { id = created.Id }, created);
+        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
-    /// <summary>Get a single item by ID.</summary>
-    [HttpGet("{id:guid}")]
-    [Authorize(Policy = "your-feature:items:read")]
-    public async Task<IActionResult> Get(Guid id, CancellationToken ct)
+    [HttpPut("{id:guid}")]
+    [RequirePermission("your-feature:items:write")]
+    [ProducesResponseType<YourItemDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Update(
+        Guid id, [FromBody] UpdateYourItemRequest req, CancellationToken ct)
     {
-        var item = await service.GetByIdAsync(id, ct);
-        return item is null ? NotFound() : Ok(item);
+        var updated = await service.UpdateAsync(id, req, ct);
+        return updated is null ? NotFound() : Ok(updated);
+    }
+
+    [HttpDelete("{id:guid}")]
+    [RequirePermission("your-feature:items:delete")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        var deleted = await service.DeleteAsync(id, ct);
+        return deleted ? NoContent() : NotFound();
     }
 }
 ```
@@ -701,7 +915,7 @@ Permissions are seeded alongside Identity permissions. Add your new permission s
 
 ---
 
-## 11. Database Migrations
+## 12. Database Migrations
 
 ### Adding Entities to `ApplicationDbContext`
 
@@ -745,7 +959,18 @@ Use `PascalCase` descriptions that describe what is added:
 
 ---
 
-## 12. Common Mistakes & Checklist
+## 13. Common Mistakes & Checklist
+
+### Two-Surface Architecture Checklist
+
+- [ ] Settings controller is separate from operations controller(s) — never in the same class
+- [ ] Settings route follows `/api/v1/{module}/settings` pattern
+- [ ] Operations routes follow `/api/v1/{module}/{resource}` pattern
+- [ ] Settings permissions use `:settings:read` / `:settings:write` suffix
+- [ ] `BusinessAdmin` / `SystemAdmin` roles assigned settings permissions
+- [ ] Functional staff roles assigned only operations permissions
+- [ ] Settings service and operations service are separate DI registrations
+- [ ] Settings entity (config/config table) is separate from domain entities in operations
 
 ### Module Registration Checklist
 
