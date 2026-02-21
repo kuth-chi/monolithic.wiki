@@ -28,6 +28,25 @@ These pages cover the core business workflows with data models, diagrams, sequen
 
 ---
 
+## 📖 User Manuals (Step-by-Step Guides)
+
+These guides are written for day-to-day users — no technical knowledge required.
+
+| Guide | Who Needs It | What You'll Learn |
+|-------|-------------|------------------|
+| [User Manual Home](User-Manual-Home) | Everyone | Overview and quick-reference index |
+| [Getting Started](User-Manual-Getting-Started) | New users | First login, dashboard tour, setup order |
+| [Business Setup](User-Manual-Business-Setup) | Owner / Admin | Company profile, branches, currency, tax |
+| [Users & Access Control](User-Manual-Users-Access-Control) | Admin | Add users, create roles, manage permissions |
+| [Inventory](User-Manual-Inventory) | Warehouse team | Products, warehouses, stock levels |
+| [Sales](User-Manual-Sales) | Sales team | Customers, quotes, orders, invoices, credits |
+| [Purchases](User-Manual-Purchases) | Purchasing team | Vendors, POs, bills, returns |
+| [Finance & Accounting](User-Manual-Finance) | Accountant | Chart of accounts, journal entries, expenses |
+| [Reports & Analytics](User-Manual-Reports-Analytics) | Manager / Owner | P&L, Balance Sheet, AR/AP Aging, exports |
+| [Platform Settings](User-Manual-Platform-Settings) | Admin | Themes, features flags, notifications, templates |
+
+---
+
 ## How to Read the Diagrams
 
 Each business module page contains the following diagram types:
@@ -46,6 +65,7 @@ Each business module page contains the following diagram types:
 
 | Date | Change |
 |---|---|
+| 2026-02-21 | Added full User Manuals: Getting Started, Business Setup, Users & Access Control, Inventory, Sales, Purchases, Finance, Reports & Analytics, Platform Settings — step-by-step guides for end users |
 | 2026-02-21 | Added full business module documentation: User Management, Finance & Accounting, Sales, Purchases, Inventory — with ER diagrams, class diagrams, sequence diagrams, user journey maps, and workflow flowcharts |
 | 2026-02-21 | Added Platform Foundation — plug-and-play Module Registry, Scriban Template Engine, Theme Engine, User Preferences/Dashboard Layout, Feature Flags, and multi-channel Notifications |
 | 2026-02-19 | Added multi-currency financial reports (P&L, Balance Sheet, Trial Balance) with IAS 21 translation and PDF/Excel/CSV export |
