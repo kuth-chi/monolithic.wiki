@@ -19,6 +19,11 @@ This guide explains how to build feature modules on top of the **Platform Founda
 11. [Controllers & Permissions](#11-controllers--permissions)
 12. [Database Migrations](#12-database-migrations)
 13. [Common Mistakes & Checklist](#13-common-mistakes--checklist)
+14. [Common Domain Base Classes](#14-common-domain-base-classes)
+15. [Value Objects — Money & Address](#15-value-objects--money--address)
+16. [Result\<T\> Pattern](#16-resultt-pattern)
+17. [Input Validation — FluentValidation Pipeline](#17-input-validation--fluentvalidation-pipeline)
+18. [OWASP Security Layer](#18-owasp-security-layer)
 
 ---
 
@@ -1000,6 +1005,503 @@ Use `PascalCase` descriptions that describe what is added:
 - [ ] Hot-path service reads use `IDistributedCache` with the prefixes from `PlatformConstants`
 - [ ] EF queries use `.AsNoTracking()` for read-only operations
 - [ ] Cache keys include all scope dimensions (`businessId`, `userId`) to prevent cross-tenant leaks
+
+---
+
+## 14. Common Domain Base Classes
+
+All entity classes must inherit from one of the three shared base classes in `Common/Domain/`. Do not manually repeat `Id`, `CreatedAtUtc`, or audit fields on your entities.
+
+### Class Hierarchy
+
+```text
+EntityBase
+└── AuditableEntity
+    └── SoftDeletableEntity
+```
+
+### `EntityBase`
+
+Use for entities that only need a stable GUID primary key with value equality.
+
+```csharp
+public abstract class EntityBase : IEquatable<EntityBase>
+{
+    /// <summary>EF-compatible public setter. Do not set manually — default is Guid.NewGuid().</summary>
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    // value equality based on Id
+}
+```
+
+### `AuditableEntity`
+
+Use for **all domain entities** that need creation and modification tracking. This eliminates manual duplication of `CreatedAtUtc`, `ModifiedAtUtc`, `CreatedByUserId`, and `ModifiedByUserId` on every entity.
+
+```csharp
+public abstract class AuditableEntity : EntityBase
+{
+    public DateTimeOffset CreatedAtUtc    { get; set; }
+    public DateTimeOffset ModifiedAtUtc   { get; set; }
+    public Guid?          CreatedByUserId  { get; set; }
+    public Guid?          ModifiedByUserId { get; set; }
+}
+```
+
+These fields are **automatically populated** by `ApplicationDbContext.SaveChangesAsync` via the `ITenantContext`. You do not set them manually in your services.
+
+```csharp
+// ✅ Correct — let the context fill audit fields
+var item = new YourItem
+{
+    BusinessId = tenant.RequireBusinessId(),
+    Name       = req.Name,
+};
+db.YourItems.Add(item);
+await db.SaveChangesAsync(ct);
+
+// ❌ Wrong — do not set audit fields yourself
+var item = new YourItem
+{
+    CreatedAtUtc    = DateTimeOffset.UtcNow,   // Don't do this
+    CreatedByUserId = tenant.UserId,           // Don't do this
+};
+```
+
+### `SoftDeletableEntity`
+
+Use for entities that must support **soft delete** (logical deletion — the row is kept in the database with `IsDeleted = true`). Extends `AuditableEntity` and implements `ISoftDeletable`.
+
+```csharp
+public abstract class SoftDeletableEntity : AuditableEntity
+{
+    public bool          IsDeleted      { get; set; }
+    public DateTimeOffset? DeletedAtUtc  { get; set; }
+    public Guid?          DeletedByUserId { get; set; }
+}
+```
+
+The global EF query filter `WHERE IsDeleted = 0` is applied automatically. Call `db.YourItems.IgnoreQueryFilters()` only when you explicitly need to access deleted records (e.g. audit logs, restore operations).
+
+### Choosing the Right Base Class
+
+| Scenario | Use |
+|---|---|
+| Currency, Country code (string PK or immutable reference data) | Plain POCO — do not inherit |
+| Domain entity with only an ID | `EntityBase` |
+| Domain entity that needs audit trail | `AuditableEntity` ✅ default for most entities |
+| Domain entity that is logically deleted | `SoftDeletableEntity` |
+
+---
+
+## 15. Value Objects — Money & Address
+
+Value objects in `Common/Domain/ValueObjects/` are immutable `record` types. Use them instead of raw primitives to encode domain invariants.
+
+### `Money`
+
+```csharp
+public record Money(decimal Amount, string CurrencyCode)
+{
+    // Validates: Amount >= 0, CurrencyCode is 3-letter ISO 4217
+}
+```
+
+#### Usage Examples
+
+```csharp
+// Construction
+var price    = new Money(100.00m, "USD");
+var tax      = new Money(7.00m,   "USD");
+var total    = price + tax;                // Money(107.00, "USD")
+var halved   = price * 0.5m;              // Money(50.00, "USD")
+var rounded  = total.Round(2);            // rounds to 2 decimal places
+var zero     = Money.Zero("USD");
+
+// Arithmetic throws InvalidOperationException on currency mismatch
+var bad = new Money(1m, "USD") + new Money(1m, "KHR"); // throws
+```
+
+#### EF Core Mapping (Owned Entity)
+
+```csharp
+modelBuilder.Entity<InvoiceLine>(b =>
+{
+    b.OwnsOne(x => x.UnitPrice, m =>
+    {
+        m.Property(p => p.Amount)       .HasColumnName("UnitPriceAmount")      .HasPrecision(18, 6);
+        m.Property(p => p.CurrencyCode) .HasColumnName("UnitPriceCurrencyCode") .HasMaxLength(3);
+    });
+});
+```
+
+### `Address`
+
+```csharp
+public record Address(
+    string Line1,
+    string? Line2,
+    string City,
+    string? State,
+    string PostalCode,
+    string CountryCode);   // ISO 3166-1 alpha-2 (e.g. "US", "KH")
+```
+
+#### EF Core Mapping
+
+```csharp
+modelBuilder.Entity<Customer>(b =>
+{
+    b.OwnsOne(x => x.BillingAddress, a =>
+    {
+        a.Property(p => p.Line1)      .HasMaxLength(200);
+        a.Property(p => p.CountryCode).HasMaxLength(2);
+        // ...
+    });
+});
+```
+
+---
+
+## 16. Result\<T\> Pattern
+
+The `Result<T>` pattern (railway-oriented programming) replaces null returns and exception-driven service flows. Services **return** `Result<T>`; controllers map them to HTTP responses without `try/catch`.
+
+### Core Types
+
+```csharp
+// Successful result wrapping a value
+Result<CustomerDto> success = customer.ToDto();           // implicit conversion from T
+
+// Failed result wrapping an error descriptor
+Result<CustomerDto> failure = Error.NotFound<Customer>(id); // implicit conversion from Error
+```
+
+### `Error` Factories
+
+```csharp
+Error.NotFound<T>(Guid id)               // 404 — resource not found
+Error.Validation(code, desc, errors)     // 400 — validation failures
+Error.Conflict(code, description)         // 409 — uniqueness conflict
+Error.DomainRule(code, description)       // 422 — business rule violation
+Error.Unauthorized(code, description)     // 401
+Error.Forbidden(code, description)        // 403
+Error.Unexpected(code, description)       // 500
+```
+
+### Service Pattern
+
+```csharp
+public sealed class CustomerService(
+    IApplicationDbContext db,
+    ITenantContext tenant) : ICustomerService
+{
+    public async Task<Result<CustomerDto>> GetByIdAsync(Guid id, CancellationToken ct)
+    {
+        var businessId = tenant.RequireBusinessId();
+
+        var customer = await db.Customers
+            .AsNoTracking()
+            .Where(c => c.Id == businessId && c.Id == id)
+            .Select(c => c.ToDto())
+            .FirstOrDefaultAsync(ct);
+
+        if (customer is null)
+            return Error.NotFound<Customer>(id);
+
+        return customer;   // implicit Result<CustomerDto>.Ok(customer)
+    }
+
+    public async Task<Result<CustomerDto>> CreateAsync(
+        CreateCustomerRequest req, CancellationToken ct)
+    {
+        var businessId = tenant.RequireBusinessId();
+
+        var exists = await db.Customers
+            .AnyAsync(c => c.BusinessId == businessId && c.Email == req.Email, ct);
+
+        if (exists)
+            return Error.Conflict("customer.email.duplicate",
+                "A customer with this email already exists.");
+
+        var customer = new Customer
+        {
+            BusinessId = businessId,
+            Name       = req.Name,
+            Email      = req.Email,
+        };
+        db.Customers.Add(customer);
+        await db.SaveChangesAsync(ct);
+        return customer.ToDto();
+    }
+}
+```
+
+### Controller Pattern
+
+Use the `ResultExtensions` helpers — never write `switch` on `ErrorType` in a controller.
+
+```csharp
+[HttpGet("{id:guid}")]
+[RequirePermission("sales:customers:read")]
+[ProducesResponseType<CustomerDto>(StatusCodes.Status200OK)]
+[ProducesResponseType(StatusCodes.Status404NotFound)]
+public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
+    => (await _service.GetByIdAsync(id, ct)).ToActionResult(this);
+
+[HttpPost]
+[RequirePermission("sales:customers:write")]
+[ProducesResponseType<CustomerDto>(StatusCodes.Status201Created)]
+[ProducesResponseType(StatusCodes.Status400BadRequest)]
+[ProducesResponseType(StatusCodes.Status409Conflict)]
+public async Task<IActionResult> Create(
+    [FromBody] CreateCustomerRequest req, CancellationToken ct)
+    => (await _service.CreateAsync(req, ct))
+        .ToCreatedResult(this, nameof(GetById), r => new { id = r.Id });
+```
+
+### `ErrorType` → HTTP Status Mapping
+
+| `ErrorType` | HTTP Status | Typical Use |
+|---|---|---|
+| `Validation` | `400 Bad Request` | Field validation failures |
+| `Unauthorized` | `401 Unauthorized` | Missing / invalid token |
+| `Forbidden` | `403 Forbidden` | Insufficient permission |
+| `NotFound` | `404 Not Found` | Entity does not exist |
+| `Conflict` | `409 Conflict` | Uniqueness violation |
+| `DomainRule` | `422 Unprocessable Entity` | Business rule violated |
+| `Unexpected` | `500 Internal Server Error` | Unhandled infrastructure error |
+
+---
+
+## 17. Input Validation — FluentValidation Pipeline
+
+All `[FromBody]` request objects are validated **automatically before the action executes** by the global `ValidationActionFilter`. You never need to call `ModelState.IsValid` manually.
+
+### Creating a Validator
+
+Inherit from `AppValidator<T>` (not `AbstractValidator<T>` directly). This unlocks the shared `CommonRules` extension methods.
+
+```csharp
+// In YourModule/Contracts/CreateYourItemRequestValidator.cs
+public sealed class CreateYourItemRequestValidator : AppValidator<CreateYourItemRequest>
+{
+    public CreateYourItemRequestValidator()
+    {
+        RuleFor(x => x.Name)
+            .NotEmpty()
+            .MaximumLength(200)
+            .IsSafeText();         // blocks HTML/script injection
+
+        RuleFor(x => x.Email)
+            .NotEmpty()
+            .EmailAddress()
+            .MaximumLength(256);
+
+        RuleFor(x => x.Price)
+            .IsPositiveAmount();   // > 0, not NaN
+
+        RuleFor(x => x.CountryCode)
+            .IsCountryCode();      // ISO 3166-1 alpha-2
+
+        RuleFor(x => x.CurrencyCode)
+            .IsCurrencyCode();     // ISO 4217 3-letter
+    }
+}
+```
+
+### `CommonRules` Extension Reference
+
+| Rule | What it validates |
+|---|---|
+| `.IsSafeText()` | No `<`, `>`, `script`, SQL meta-characters |
+| `.IsCurrencyCode()` | 3-letter uppercase, non-empty |
+| `.IsCountryCode()` | 2-letter uppercase (ISO 3166-1 alpha-2) |
+| `.IsPositiveAmount()` | `decimal > 0`, not NaN, `≤ 1,000,000,000` |
+| `.IsNonNegativeAmount()` | `decimal >= 0` |
+| `.IsLocale()` | IETF BCP 47 format (e.g. `en-US`, `km-KH`) |
+
+### Validation Error Response
+
+When validation fails the pipeline returns `400 Bad Request` with RFC 7807 `ValidationProblemDetails`:
+
+```json
+{
+  "type":   "https://tools.ietf.org/html/rfc7807",
+  "title":  "One or more validation errors occurred.",
+  "status": 400,
+  "errors": {
+    "name":         ["'Name' must not be empty."],
+    "currencyCode": ["'Currency Code' must be 3 uppercase letters."]
+  }
+}
+```
+
+### Using `AppValidator<T>.ValidateAsResult()`
+
+Call this inside a service when re-validating a domain object (not a request DTO):
+
+```csharp
+var validator  = new CreateYourItemRequestValidator();
+var result     = validator.ValidateAsResult(req);   // returns Result (unit)
+
+if (!result.IsSuccess)
+    return result.Error;    // propagate validation error up the Result chain
+```
+
+---
+
+## 18. OWASP Security Layer
+
+The platform ships a layered OWASP Top-10 2021/2026 defence. The middleware is wired in the correct order during startup — module developers consume the features, not configure them.
+
+### `IApplicationDbContext` — Decoupled Data Access (OWASP A01)
+
+Never inject the concrete `ApplicationDbContext` directly in module services. Use `IApplicationDbContext` from `Common/Data/`. This enforces interface segregation and keeps module tests easy to mock.
+
+```csharp
+// ✅ Correct
+public sealed class InventoryService(
+    IApplicationDbContext db,
+    ITenantContext tenant) : IInventoryService { ... }
+
+// ❌ Wrong — couples module to Identity infrastructure
+public sealed class InventoryService(
+    ApplicationDbContext db, ...) { ... }
+```
+
+`IApplicationDbContext` exposes every `DbSet<T>` and `SaveChangesAsync`. Register it in DI via the Identity module (already done) — do not re-register in your module.
+
+### Security Headers Middleware (OWASP A05 / X-Frame)
+
+`SecurityHeadersMiddleware` injects the following headers on every response:
+
+| Header | Value |
+|---|---|
+| `X-Frame-Options` | `DENY` |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-XSS-Protection` | `1; mode=block` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | Blocks camera, geolocation, payment, USB |
+| `Content-Security-Policy` | Strict (configurable) |
+| `Strict-Transport-Security` | HTTPS-only (configurable) |
+
+Removed / stripped: `Server`, `X-Powered-By`, `X-AspNet-Version`, `X-AspNetMvc-Version`.
+
+**Configuration** (`appsettings.json`):
+
+```json
+"SecurityHeaders": {
+  "EnableStrictCsp": false,
+  "EnableHsts":      false
+}
+```
+
+Set both to `true` in production/staging environments.
+
+### Rate Limiting (OWASP A04 / A07)
+
+Three named policies are available. Apply them with `[EnableRateLimiting("policy-name")]`:
+
+| Policy | Attribute | Limit | Use on |
+|---|---|---|---|
+| `"auth"` | `[EnableRateLimiting(RateLimitingExtensions.AuthPolicy)]` | 10 req / 1 min sliding | Login, Register, Password Reset |
+| `"api"` | `[EnableRateLimiting(RateLimitingExtensions.ApiPolicy)]` | 100 req / min token bucket | Sensitive write endpoints |
+| `"fixed"` | `[EnableRateLimiting(RateLimitingExtensions.FixedPolicy)]` | 200 req / min | High-traffic read endpoints |
+
+On limit breach the platform returns `429 Too Many Requests` with a `Retry-After` header and RFC 7807 JSON body.
+
+```csharp
+[HttpPost("login")]
+[EnableRateLimiting(RateLimitingExtensions.AuthPolicy)]
+[ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+public async Task<IActionResult> Login([FromBody] LoginRequest req, CancellationToken ct)
+    => (await _authService.LoginAsync(req, ct)).ToActionResult(this);
+```
+
+Limits are configurable at runtime via `appsettings.json`:
+
+```json
+"RateLimiting": {
+  "AuthPermitLimit":      10,
+  "AuthWindowMinutes":    1,
+  "ApiTokenLimit":        100,
+  "ApiTokensPerPeriod":   100,
+  "FixedPermitLimit":     200
+}
+```
+
+### Input Sanitizer (OWASP A03)
+
+`IInputSanitizer` is registered in DI as a scoped service. Inject it when processing user-supplied content that will be stored as rich text or rendered as HTML (e.g. descriptions, notes, template overrides). **Not required for plain string fields** — EF Core parameterisation already prevents SQL injection.
+
+```csharp
+public sealed class ArticleService(
+    IApplicationDbContext db,
+    IInputSanitizer sanitizer) : IArticleService
+{
+    public async Task<Result<ArticleDto>> CreateAsync(
+        CreateArticleRequest req, CancellationToken ct)
+    {
+        var article = new Article
+        {
+            Title   = sanitizer.Normalize(req.Title),
+            Body    = sanitizer.StripHtml(req.Body),      // strip all tags
+            Summary = sanitizer.HtmlEncode(req.Summary),  // encode for safe inline display
+        };
+        db.Articles.Add(article);
+        await db.SaveChangesAsync(ct);
+        return article.ToDto();
+    }
+}
+```
+
+| Method | Output |
+|---|---|
+| `HtmlEncode(input)` | `&lt;script&gt;` — safe for HTML display |
+| `StripHtml(input)` | Plain text — all tags removed |
+| `SanitizeSql(input)` | Removes SQL meta-characters (defence-in-depth) |
+| `Normalize(input)` | Trims, collapses whitespace, normalises Unicode |
+
+### CORS (OWASP A05)
+
+Development allows any origin (`AllowAnyOrigin`). Production reads `Cors:AllowedOrigins` from configuration:
+
+```json
+"Cors": {
+  "AllowedOrigins": [
+    "https://app.yourdomain.com",
+    "https://admin.yourdomain.com"
+  ]
+}
+```
+
+Never add `"*"` to `AllowedOrigins` in production — the startup code will reject it and fall back to rejecting all cross-origin requests.
+
+### OWASP Coverage Summary
+
+| OWASP Top-10 | Mechanism |
+|---|---|
+| A01 — Broken Access Control | `[RequirePermission]`, JWT-only `ITenantContext`, `IApplicationDbContext` interface boundary |
+| A02 — Cryptographic Failures | HSTS header, JWT `ClockSkew=Zero`, password bcrypt (Identity) |
+| A03 — Injection | EF Core parameterisation, `IInputSanitizer`, `[IsSafeText]` FluentValidation rule, CSP header |
+| A04 — Insecure Design | Rate limiting on auth endpoints, `Result<T>` pattern prevents silent failures |
+| A05 — Security Misconfiguration | `SecurityHeadersMiddleware` (all responses), origin-allowlist CORS |
+| A06 — Vulnerable & Outdated Components | .NET 10 LTS, FluentValidation 11.x, EF Core 10 |
+| A07 — Identification & Authentication | Rate limiting (`"auth"` policy), `LoginRequestValidator` (bcrypt DoS prevention via 128-char max) |
+
+### Architecture Checklist (new patterns)
+
+- [ ] Entity inherits `AuditableEntity` — no manual `CreatedAtUtc` / `Id` fields
+- [ ] Inject `IApplicationDbContext`, not `ApplicationDbContext`
+- [ ] Service methods return `Result<T>` / `Result` — not `T?` or exceptions
+- [ ] Controller uses `.ToActionResult(this)` / `.ToCreatedResult(this, ...)` — no `try/catch`
+- [ ] Request DTO has a corresponding `AppValidator<T>` in `Contracts/`
+- [ ] FluentValidation uses `.IsSafeText()` on all free-text string fields
+- [ ] Auth / sensitive endpoints decorated with `[EnableRateLimiting]`
+- [ ] Stored rich-text content passes through `IInputSanitizer`
+- [ ] `Cors:AllowedOrigins` is set in production `appsettings.Production.json`
+- [ ] `SecurityHeaders:EnableStrictCsp` and `EnableHsts` are `true` in production
 
 ---
 

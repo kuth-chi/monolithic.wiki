@@ -124,3 +124,61 @@ dotnet ef database update --project src/Monolithic.Api
 ## JWT Token (TODO)
 
 Next step: Implement JWT token generation in `AuthController.Login()` containing user roles and permissions as claims.
+
+---
+
+## Data Access — `IApplicationDbContext`
+
+`ApplicationDbContext` lives in the Identity module's infrastructure layer but is shared by every module. To keep module code decoupled from the Identity infrastructure, always **inject `IApplicationDbContext`** (from `Common/Data/`) rather than the concrete type.
+
+```csharp
+// ✅ Correct — decoupled, testable
+public sealed class InventoryService(IApplicationDbContext db) { ... }
+
+// ❌ Wrong — couples your module to the Identity infrastructure assembly
+public sealed class InventoryService(ApplicationDbContext db) { ... }
+```
+
+`IApplicationDbContext` is registered by the Identity module at startup as `IApplicationDbContext → ApplicationDbContext`. You do not need to register it in your own module.
+
+---
+
+## Login Request Validation
+
+The `LoginRequest` is validated by `LoginRequestValidator` (FluentValidation) **before `AuthController.Login` executes**:
+
+| Field | Rules |
+|---|---|
+| `Email` | Required, valid email format, max 256 characters |
+| `Password` | Required, max 128 characters (prevents bcrypt CPU-exhaustion DoS — OWASP A07) |
+
+The global `ValidationActionFilter` runs the validator automatically. No `ModelState.IsValid` check is needed.
+
+---
+
+## Rate Limiting on Auth Endpoints
+
+`AuthController.Login` is decorated with the `"auth"` rate limiting policy:
+
+```csharp
+[HttpPost("login")]
+[EnableRateLimiting(RateLimitingExtensions.AuthPolicy)]
+[ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+public async Task<IActionResult> Login([FromBody] LoginRequest req, CancellationToken ct) { ... }
+```
+
+**Policy:** sliding window — **10 requests per minute** per IP address. On breach, returns:
+- `429 Too Many Requests`
+- `Retry-After: <seconds>` header
+- RFC 7807 JSON error body
+
+Limits are configurable via `appsettings.json` `"RateLimiting:AuthPermitLimit"` / `"RateLimiting:AuthWindowMinutes"`.
+
+Apply this same policy to any **Register**, **Forgot Password**, or **Reset Password** endpoints when they are implemented.
+
+---
+
+## Related Developer Pages
+
+- [Platform Foundation Developer Guide §18](Platform-Foundation-Developer-Guide#18-owasp-security-layer) — Full OWASP security layer reference
+- [Platform Foundation Developer Guide §17](Platform-Foundation-Developer-Guide#17-input-validation--fluentvalidation-pipeline) — FluentValidation pipeline
