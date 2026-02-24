@@ -65,6 +65,7 @@ Each business module page contains the following diagram types:
 
 | Date | Change |
 |---|---|
+| 2026-02-24 | Released **Finance COA Vertical Slice** across backend `v0.1.4` and frontend `v0.1.3` with COA auth/scoping hardening and live finance workspace UI. See [Release Notes — 2026-02-24](Release-2026-02-24-Finance-COA) |
 | 2026-02-22 | **Backend Architecture Refactoring** — Introduced `EntityBase`/`AuditableEntity`/`SoftDeletableEntity` base classes, `Money`/`Address` value objects, railway-oriented `Result<T>` pattern, `IApplicationDbContext` abstraction, FluentValidation pipeline with `AppValidator<T>`, OWASP security headers middleware, rate limiting (3 policies), and `InputSanitizer`. See [Platform Foundation Developer Guide](Platform-Foundation-Developer-Guide) §14–18 |
 | 2026-02-21 | Added full User Manuals: Getting Started, Business Setup, Users & Access Control, Inventory, Sales, Purchases, Finance, Reports & Analytics, Platform Settings — step-by-step guides for end users |
 | 2026-02-21 | Added full business module documentation: User Management, Finance & Accounting, Sales, Purchases, Inventory — with ER diagrams, class diagrams, sequence diagrams, user journey maps, and workflow flowcharts |
