@@ -34,6 +34,7 @@ These guides are written for day-to-day users — no technical knowledge require
 
 | Guide | Who Needs It | What You'll Learn |
 |-------|-------------|------------------|
+| [All Modules (Master Guide)](User-Manual-All-Modules) | Everyone | Unified step-by-step guidance across all modules |
 | [User Manual Home](User-Manual-Home) | Everyone | Overview and quick-reference index |
 | [Getting Started](User-Manual-Getting-Started) | New users | First login, dashboard tour, setup order |
 | [Business Setup](User-Manual-Business-Setup) | Owner / Admin | Company profile, branches, currency, tax |
@@ -41,6 +42,7 @@ These guides are written for day-to-day users — no technical knowledge require
 | [Inventory](User-Manual-Inventory) | Warehouse team | Products, warehouses, stock levels |
 | [Sales](User-Manual-Sales) | Sales team | Customers, quotes, orders, invoices, credits |
 | [Purchases](User-Manual-Purchases) | Purchasing team | Vendors, POs, bills, returns |
+| [Vendors](User-Manual-Vendors) | Purchasing / Finance | Vendor records, AP profiles, bank accounts, bills |
 | [Finance & Accounting](User-Manual-Finance) | Accountant | Chart of accounts, journal entries, expenses |
 | [Reports & Analytics](User-Manual-Reports-Analytics) | Manager / Owner | P&L, Balance Sheet, AR/AP Aging, exports |
 | [Platform Settings](User-Manual-Platform-Settings) | Admin | Themes, features flags, notifications, templates |

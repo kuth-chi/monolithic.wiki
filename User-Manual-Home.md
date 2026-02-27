@@ -20,15 +20,17 @@ Screenshots are described in text so the guide remains useful even when the UI i
 
 | # | Guide | Who Needs It | What You Can Do |
 |---|-------|-------------|-----------------|
+| 0 | [All Modules (Master Guide)](User-Manual-All-Modules) | Everyone | End-to-end module map and step-by-step quick procedures |
 | 1 | [Getting Started](User-Manual-Getting-Started) | New users / Admins | Create your account, log in, tour the dashboard |
 | 2 | [Business Setup](User-Manual-Business-Setup) | Owner / Admin | Set up your company profile, branches, currencies |
 | 3 | [Users & Access Control](User-Manual-Users-Access-Control) | Admin | Add users, assign roles and permissions |
 | 4 | [Inventory](User-Manual-Inventory) | Warehouse / Stock Manager | Add products, manage warehouses, track stock |
 | 5 | [Sales](User-Manual-Sales) | Sales Team | Create customers, quotations, orders, invoices |
 | 6 | [Purchases](User-Manual-Purchases) | Purchasing Team | Add vendors, create purchase orders, pay bills |
-| 7 | [Finance & Accounting](User-Manual-Finance) | Accountant / Finance | Chart of accounts, journal entries, expenses |
-| 8 | [Reports & Analytics](User-Manual-Reports-Analytics) | Manager / Owner | Run financial reports, dashboards, exports |
-| 9 | [Platform Settings](User-Manual-Platform-Settings) | Admin | Themes, feature flags, notifications, templates |
+| 7 | [Vendors](User-Manual-Vendors) | Purchasing / Finance | Manage suppliers, AP profiles, vendor bills, overdue payables |
+| 8 | [Finance & Accounting](User-Manual-Finance) | Accountant / Finance | Chart of accounts, journal entries, expenses |
+| 9 | [Reports & Analytics](User-Manual-Reports-Analytics) | Manager / Owner | Run financial reports, dashboards, exports |
+| 10 | [Platform Settings](User-Manual-Platform-Settings) | Admin | Themes, feature flags, notifications, templates |
 
 ---
 
