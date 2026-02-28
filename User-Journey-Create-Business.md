@@ -33,11 +33,11 @@ journey
       Assign roles:              4: Owner
       Team confirms access:      5: Staff
     section Operational Readiness
+      Add vendors / suppliers:   4: Staff
       Add inventory items:       4: Staff
-      Add customers:             4: Staff
-      Add vendors:               4: Staff
-      Create first sales order:  5: Staff
       Create first purchase order: 5: Staff
+      Add customers:             4: Staff
+      Create first sales order:  5: Staff
 ```
 
 ---
@@ -297,7 +297,21 @@ Each new user should:
 
 ## Stage 6 — Operational Readiness
 
-### 6.1 Add Inventory Items
+Follow this sequence — vendors and items come first so the first purchase order can be raised before customers are added.
+
+### 6.1 Add Vendors / Suppliers
+
+**Path:** Purchases → Vendors → + Add Vendor
+
+| Field | Description |
+|-------|-------------|
+| Vendor Name | Supplier company name |
+| Contact Details | Email, phone, account manager |
+| Payment Terms | E.g. Net 60 |
+| Bank Account | For payment processing |
+| Currency | If buying in a foreign currency |
+
+### 6.2 Add Inventory Items
 
 **Path:** Inventory → Items → + Add Item
 
@@ -313,7 +327,20 @@ For each product or service:
 | Reorder Level | Minimum stock before alert triggers |
 | Warehouse Location | Which warehouse holds this item |
 
-### 6.2 Add Customers
+### 6.3 Create First Purchase Order
+
+**Path:** Purchases → Vendors → select vendor → + New Purchase Order
+
+1. Select the vendor created in step 6.1
+2. Add line items with quantities and agreed prices
+3. Review totals and tax; click **Save**
+4. Send the PO to the vendor
+5. When goods arrive: click **Receive Goods** — stock levels update automatically
+6. Record the **Vendor Bill** and pay it when due
+
+> Stock is now populated in your warehouse and ready to sell.
+
+### 6.4 Add Customers
 
 **Path:** Sales → Customers → + Add Customer
 
@@ -325,64 +352,47 @@ For each product or service:
 | Currency | If selling in a foreign currency |
 | Payment Terms | E.g. Net 30 |
 
-### 6.3 Add Vendors / Suppliers
+### 6.5 Create First Sales Order
 
-**Path:** Purchases → Vendors → + Add Vendor
+**Path:** Sales → Customers → select customer → + New Quotation
 
-| Field | Description |
-|-------|-------------|
-| Vendor Name | Supplier company name |
-| Contact Details | Email, phone, account manager |
-| Payment Terms | E.g. Net 60 |
-| Bank Account | For payment processing |
-| Currency | If buying in a foreign currency |
+1. Select the customer created in step 6.4
+2. Add line items from the items added in step 6.2
+3. Set prices, apply tax, review totals
+4. Send the quotation to the customer for approval
+5. Click **Convert to Sales Order** once confirmed
+6. Click **Create Invoice** when goods are ready to ship
+7. Mark the invoice as **Paid** when payment is received
 
 ---
 
-## Stage 7 — First Transactions
+## Stage 7 — Finance & Ongoing Operations
 
-With setup complete, the business is ready for day-one operations.
+With the first purchase order and sales order raised, the platform begins posting financial entries automatically.
 
 ```mermaid
 flowchart TD
-    subgraph Sales
-        S1([Customer places order]) --> S2[Create Quotation]
-        S2 --> S3[Convert to Sales Order]
-        S3 --> S4[Create Invoice]
-        S4 --> S5[Record Payment]
+    subgraph Purchases
+        P1([PO created in Stage 6.3]) --> P2[Receive Goods
+Stock updated]
+        P2 --> P3[Vendor Bill recorded]
+        P3 --> P4[Pay Vendor]
     end
 
-    subgraph Purchases
-        P1([Reorder needed]) --> P2[Create Purchase Order]
-        P2 --> P3[Receive Goods → Stock updated]
-        P3 --> P4[Record Vendor Bill]
-        P4 --> P5[Pay Vendor]
+    subgraph Sales
+        S1([Sales Order created in Stage 6.5]) --> S2[Invoice generated]
+        S2 --> S3[Record Payment received]
     end
 
     subgraph Finance
-        S5 --> F1[Journal Entry auto-posted]
-        P5 --> F1
-        F1 --> F2[Review Reports\nP&L, Balance Sheet]
+        P4 --> F1[Journal Entry auto-posted]
+        S3 --> F1
+        F1 --> F2[Review Reports
+P&L, Balance Sheet]
     end
 ```
 
-### First Sales Order
-
-1. Sales → Customers → select customer → **+ New Quotation**
-2. Add line items, set prices, apply tax
-3. Send to customer for approval
-4. Click **Convert to Sales Order**
-5. Click **Create Invoice** when goods are ready to ship
-6. Mark invoice as **Paid** when payment is received
-
-### First Purchase Order
-
-1. Purchases → Vendors → select vendor → **+ New Purchase Order**
-2. Add items, quantities, and agreed prices
-3. Send PO to vendor
-4. When goods arrive: **Receive Goods** (stock levels update automatically)
-5. Record the **Vendor Bill**
-6. Pay the bill and mark as **Paid**
+> Journal entries for all purchase and sales transactions are posted automatically. Review them at **Finance → Journal Entries**.
 
 ---
 
@@ -405,18 +415,19 @@ flowchart TD
     J --> K[Set up Chart of Accounts]
     K --> L[Add Warehouses]
     L --> M[Add Team Members\nAssign Roles]
-    M --> N[Add Inventory Items]
-    N --> O[Add Customers & Vendors]
-    O --> P([✅ Ready for Operations])
+    M --> N1[Add Vendors]
+    N1 --> N2[Add Inventory Items]
+    N2 --> N3[First Purchase Order
+Receive Goods]
+    N3 --> N4[Add Customers]
+    N4 --> N5[First Sales Order]
+    N5 --> P([✅ Ready for Operations])
 
-    P --> Q[Sales\nQuote → Order → Invoice → Paid]
-    P --> R[Purchases\nPO → Receive → Bill → Paid]
-    P --> S[Finance\nReports · Journal Entries]
+    P --> S[Finance
+Reports · Journal Entries]
 
     style A fill:#6366f1,color:#fff
     style P fill:#22c55e,color:#fff
-    style Q fill:#3b82f6,color:#fff
-    style R fill:#f59e0b,color:#fff
     style S fill:#8b5cf6,color:#fff
 ```
 
@@ -448,10 +459,12 @@ Use this checklist to track progress for a new business:
 - [ ] Each user can access the modules required for their role
 
 ### Operational Data
-- [ ] All inventory items / services added
-- [ ] All customers added
 - [ ] All vendors / suppliers added
-- [ ] Opening stock balances entered (via stock adjustment)
+- [ ] All inventory items / services added
+- [ ] First purchase order raised and goods received
+- [ ] All customers added
+- [ ] First sales order created
+- [ ] Opening stock balances entered (via stock adjustment) — for pre-existing stock
 - [ ] Opening financial balances entered (via journal entries)
 
 ---
