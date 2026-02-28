@@ -51,15 +51,14 @@ The platform comes with these default roles:
 
 | Role | What they can do |
 |------|-----------------|
-| **Admin** | Full access to all modules and settings |
-| **Sales Rep** | Customers, Quotations, Sales Orders, Invoices |
-| **Purchasing Agent** | Vendors, Estimates, Purchase Orders, Bills |
-| **Warehouse Staff** | Inventory items, Warehouses, Stock transactions |
-| **Accountant** | Chart of Accounts, Journal Entries, Expenses, Reports |
-| **Finance Manager** | All of Accountant + approve/post journal entries |
-| **Report Viewer** | Read-only access to all reports and dashboards |
+| **Owner** | Full access to everything — assigned to the first registered user of each business |
+| **System Admin** | Platform-level administration: users, roles, permissions, system settings |
+| **Staff** | Standard operational access; can view/edit their own profile |
+| **User** | Limited access; can only view/edit their own profile and assigned module features |
 
-> **Tip:** A user can have multiple roles. For example, a small business owner may be both **Admin** and **Accountant**.
+> **Tip:** A user can have multiple roles. Permissions are combined — the user gets the union of all role permissions.
+
+> **Note:** Built-in roles (**Owner**, **System Admin**, **Staff**, **User**) cannot be deleted. They are protected by the platform to ensure every business always has at least one fully privileged account.
 
 ---
 
@@ -81,51 +80,56 @@ If the built-in roles don't fit, you can create a custom role with exactly the p
 
 ## Permission Reference
 
-Permissions are organized by module:
+Permissions follow the format **`module:resource:action`** and are organized by module. Permissions marked 🔒 are self-scoped — they apply to **your own data only**.
 
 ### Users & Platform
-| Permission | What it allows |
-|-----------|---------------|
-| `users.view` | View user list and profiles |
-| `users.create` | Add new users |
-| `users.edit` | Edit user details |
-| `users.delete` | Deactivate or delete users |
-| `roles.manage` | Create and edit roles and permissions |
+| Permission Key | What it allows |
+|----------------|----------------|
+| `users:profiles:read` | View any user's profile (admin-level) |
+| `users:profiles:write` | Edit any user's profile (admin-level) |
+| `users:profiles:delete` | Deactivate or delete any user account |
+| `users:profiles:self` 🔒 | View & edit **your own** profile only |
+| `roles:read` | View roles and their permission assignments |
+| `roles:write` | Create and edit custom roles |
+| `roles:delete` | Delete custom roles (built-in roles are protected) |
+| `roles:assign` | Assign roles to users |
+
+> 🔒 **Self-scoped permissions** use the `self` action token. The platform automatically enforces ownership — a `users:profiles:self` holder can only access their own record, never another user's.
 
 ### Sales
-| Permission | What it allows |
-|-----------|---------------|
-| `customers.view` | View customer list |
-| `customers.create` | Add new customers |
-| `quotations.create` | Create quotations |
-| `sales_orders.create` | Convert quotations to orders |
-| `invoices.create` | Create sales invoices |
-| `credit_notes.create` | Issue credit notes / refunds |
+| Permission Key | What it allows |
+|----------------|----------------|
+| `sales:customers:read` | View customer list |
+| `sales:customers:write` | Add and edit customers |
+| `sales:quotations:write` | Create quotations |
+| `sales:orders:write` | Convert quotations to sales orders |
+| `sales:invoices:write` | Create sales invoices |
+| `sales:credit-notes:write` | Issue credit notes / refunds |
 
 ### Purchases
-| Permission | What it allows |
-|-----------|---------------|
-| `vendors.view` | View vendor list |
-| `purchase_orders.create` | Create POs |
-| `vendor_bills.create` | Record bills from vendors |
-| `purchase_returns.create` | Create return orders |
+| Permission Key | What it allows |
+|----------------|----------------|
+| `purchases:vendors:read` | View vendor list |
+| `purchases:orders:write` | Create purchase orders |
+| `purchases:bills:write` | Record bills from vendors |
+| `purchases:returns:write` | Create purchase return orders |
 
 ### Inventory
-| Permission | What it allows |
-|-----------|---------------|
-| `inventory.view` | View products and stock levels |
-| `inventory.create` | Add new products |
-| `inventory.adjust` | Do stock adjustments |
-| `warehouses.manage` | Add and edit warehouses |
+| Permission Key | What it allows |
+|----------------|----------------|
+| `inventory:items:read` | View products and stock levels |
+| `inventory:items:write` | Add and edit products |
+| `inventory:adjustments:write` | Post stock adjustments |
+| `inventory:warehouses:write` | Add and edit warehouses |
 
 ### Finance
-| Permission | What it allows |
-|-----------|---------------|
-| `coa.manage` | Create and edit chart of accounts |
-| `journal_entries.create` | Post journal entries |
-| `journal_entries.approve` | Approve/post draft entries |
-| `expenses.create` | Record expense claims |
-| `reports.view` | View financial reports |
+| Permission Key | What it allows |
+|----------------|----------------|
+| `finance:coa:write` | Create and edit chart of accounts |
+| `finance:journal-entries:write` | Post journal entries |
+| `finance:journal-entries:approve` | Approve and post draft entries |
+| `finance:expenses:write` | Record expense claims |
+| `finance:reports:read` | View financial reports |
 
 ---
 
@@ -173,19 +177,48 @@ If a user needs one extra permission that their role doesn't include (or one per
 
 ---
 
+## Self-Data Permissions
+
+Starting from **v0.6.0**, the platform supports **self-scoped permissions** — a hybrid RBAC + ABAC model that automatically grants you access to your own records, independent of admin-level permissions.
+
+### How Access is Decided
+
+```mermaid
+flowchart TD
+    R([Access request to a user profile]) --> SA{Super-admin\n *:full ?}
+    SA -- Yes --> G1([✅ Full Access])
+    SA -- No --> OWN{Requester =\nRecord Owner?}
+    OWN -- Yes --> G2([✅ Owner Access])
+    OWN -- No --> PERM{Holds elevated\npermission?}
+    PERM -- Yes --> G3([✅ Elevated Access])
+    PERM -- No --> D([❌ 403 Forbidden])
+```
+
+| Access Level | Who qualifies |
+|---|---|
+| **Super-admin** | Holders of `*:full` — bypasses all other checks |
+| **Owner (self)** | The user whose ID matches the resource's owner ID |
+| **Elevated** | Holders of `users:profiles:read` / `users:profiles:write` |
+
+> All three levels are checked server-side on every request. Client-side UI guards are presentation aids only and cannot be relied on for security.
+
+---
+
 ## Key Concepts
 
 | Concept | Explanation |
 |---------|-------------|
 | **Least Privilege** | Users should only have the permissions they need to do their job |
-| **Role Inheritance** | A user with multiple roles gets the combined set of permissions from all roles |
-| **Deny Overrides Grant** | If a user-level deny is set, it overrides role-level grants |
+| **Role Union** | A user with multiple roles gets the combined set of permissions from all roles |
+| **Self-Scoped Permission** | Permissions ending in `:self` are ownership-enforced — they only apply to the holder's own records |
+| **Protected Roles** | Built-in roles (Owner, System Admin, Staff, User) cannot be deleted |
 | **Audit Trail** | All permission changes are logged for compliance |
 
 ---
 
 ## Next Steps
 
+- [View & edit your own profile →](User-Manual-My-Profile)
 - [Set up inventory →](User-Manual-Inventory)
 - [Start adding customers →](User-Manual-Sales)
 - [Back to Manual Index →](User-Manual-Home)

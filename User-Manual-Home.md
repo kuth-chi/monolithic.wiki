@@ -31,6 +31,7 @@ Screenshots are described in text so the guide remains useful even when the UI i
 | 8 | [Finance & Accounting](User-Manual-Finance) | Accountant / Finance | Chart of accounts, journal entries, expenses |
 | 9 | [Reports & Analytics](User-Manual-Reports-Analytics) | Manager / Owner | Run financial reports, dashboards, exports |
 | 10 | [Platform Settings](User-Manual-Platform-Settings) | Admin | Themes, feature flags, notifications, templates |
+| 11 | [My Profile](User-Manual-My-Profile) | All Users | View and edit your own name, phone number, and profile details |
 
 ---
 
@@ -49,6 +50,8 @@ Screenshots are described in text so the guide remains useful even when the UI i
 | Record an expense | [Finance → Record an Expense](User-Manual-Finance#record-an-expense) |
 | View profit & loss | [Reports → Profit & Loss Report](User-Manual-Reports-Analytics#profit-and-loss-report) |
 | Change the system theme | [Platform Settings → Themes](User-Manual-Platform-Settings#themes) |
+| Update my name or phone number | [My Profile → Edit Your Profile](User-Manual-My-Profile#edit-your-profile) |
+| Understand who can see my data | [My Profile → Self-Data Access](User-Manual-My-Profile#understanding-self-data-access) |
 
 ---
 
