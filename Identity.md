@@ -9,50 +9,62 @@ The backend uses **ASP.NET Core Identity** with **PostgreSQL + EF Core** to prov
 - **Permission Model:** Fine-grained permissions using `Permission`, `RolePermission`, and `UserPermission`
 - **Authorization:** Custom `PermissionAuthorizationHandler` evaluates permission claims on controller actions
 
-## Seeded Users
+## First-User Bootstrap (No Pre-Seeded Users)
 
-The system automatically seeds 4 users on first run:
+The platform does **not** pre-seed any user accounts. Access is bootstrapped as follows:
 
-| Email | Role | Password | Purpose |
-| ------- | ------ | ---------- | --------- |
-| `admin@example.com` | Owner | `AdminPassword123!` | Full system access |
-| `accountant@example.com` | Staff | `AccountantPassword123!` | Accounting/Finance operations |
-| `sales@example.com` | Staff | `SalesPassword123!` | Sales operations |
-| `user1@example.com` | User | `UserPassword123!` | Read-only/limited access |
+1. The **first person to register** via the sign-up flow is automatically assigned the **Owner** role, which carries `*:full` (super-admin) access.
+2. The Owner then creates additional accounts and assigns roles through **Settings → Users**.
+3. Roles (**Owner**, **System Admin**, **Staff**, **User**) and permissions are seeded on startup — only the user accounts themselves are not pre-created.
+
+> **Tip:** After the first registration, the sign-up endpoint is not available to arbitrary visitors. New accounts must be created by an existing administrator.
+
+| Role | Who it's assigned to | Access level |
+|---|---|---|
+| **Owner** | First registered user of each business | `*:full` — super-admin bypass |
+| **System Admin** | Assigned by Owner | Platform admin: users, roles, settings |
+| **Staff** | Assigned by admin | Operational access + own profile (`users:profiles:self`) |
+| **User** | Assigned by admin | Limited access + own profile (`users:profiles:self`) |
 
 ## Seeded Roles & Permissions
 
-### Owner Role
-- `*:full` - Full system access (superadmin)
+Four built-in roles are seeded on startup and **cannot be deleted**:
 
-### Staff Role
-- User management (read)
-- Employee management (read, create, update)
-- Sales (read, create, update)
-- Accounting (read)
-- Inventory (read)
-- Customers & Vendors (read, create, update)
-- Analytics & Reports (read, export)
+### Owner
+- `*:full` — super-admin bypass on all permission checks
+- `users:profiles:self` — own profile access
 
-### User Role
-- Users (read)
-- Sales (read)
-- Customers (read)
-- Analytics & Reports (read)
+### System Admin
+- Full users, roles, and platform settings permissions
+- `users:profiles:self` — own profile access
+
+### Staff
+- Standard operational permissions across active modules
+- `users:profiles:self` — own profile access
+
+### User
+- Read-only / limited access to assigned module features
+- `users:profiles:self` — own profile access
 
 ## Permission Schema
 
-Permissions follow a `<resource>:<action>` pattern:
+Permissions follow a **`module:resource:action`** three-segment pattern:
 
-- `users:read`, `users:create`, `users:update`, `users:delete`
-- `employees:read`, `employees:create`, `employees:update`, `employees:delete`
-- `sales:read`, `sales:create`, `sales:update`, `sales:delete`
-- `accounting:read`, `accounting:create`, `accounting:update`, `accounting:delete`
-- `inventory:read`, `inventory:create`, `inventory:update`, `inventory:delete`
-- `customers:read`, `customers:create`, `customers:update`
-- `vendors:read`, `vendors:create`, `vendors:update`
-- `analytics:read`, `reports:read`, `reports:export`
-- `*:full` (superadmin override)
+```
+users:profiles:read      — read any user profile (admin)
+users:profiles:write     — edit any user profile (admin)
+users:profiles:delete    — deactivate / delete any user
+users:profiles:self      — read & edit own profile only (self-scoped 🔒)
+sales:customers:read     — view customers
+sales:customers:write    — create / edit customers
+sales:invoices:write     — create sales invoices
+purchases:vendors:read   — view vendors
+finance:coa:write        — manage chart of accounts
+finance:reports:read     — view financial reports
+*:full                   — super-admin bypass (Owner role)
+```
+
+**Self-scoped permissions** end with the `:self` action token. The server enforces ownership automatically — the holder can only access their own record, never another user's. See [Identity — Self-Data ABAC](Identity#self-data-abac) for the decision flow.
 
 ## Using Authorization in Controllers
 
@@ -85,21 +97,21 @@ public async Task<IActionResult> UpdateUser(Guid id, UpdateUserRequest request)
 
 ## Extending Permissions
 
-Add new permissions to `SeedData.SeedPermissionsAsync()`:
+Declare new permissions in your module's `GetPermissions()` override using the `Perm()` or `PermSelf()` helper from `ModuleBase`:
 
 ```csharp
-new() { Id = Guid.NewGuid(), Name = "reporting:advanced", Description = "Advanced reporting access" }
+// Standard RBAC permission
+yield return Perm("reports", "advanced", "Advanced Reporting",
+    description: "Access advanced analytics reports",
+    defaultRoles: ["Owner", "System Admin"]);
+
+// Self-scoped ABAC permission (holder can only access their own data)
+yield return PermSelf("profiles", "View & Edit Own Profile",
+    description: "Read and update the caller's own user profile",
+    defaultRoles: ["Owner", "System Admin", "Staff", "User"]);
 ```
 
-Then assign them to roles in `SeedRolesAsync()`:
-
-```csharp
-await AssignPermissionsToRoleAsync(context, staffRole, permissions,
-[
-   // ... existing
-   "reporting:advanced"
-]);
-```
+The seed pipeline picks up the declaration automatically on next startup — no manual `SeedData.cs` edits are needed.
 
 ## Multi-Tenancy Ready
 

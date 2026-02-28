@@ -113,13 +113,12 @@ flowchart TD
 
 You will only see menu items and buttons that your role allows. If something is missing, contact your administrator to review your permissions.
 
-| Role example | What they can access |
-|-------------|---------------------|
-| **Admin** | Everything |
-| **Sales Rep** | Customers, Quotations, Orders, Invoices |
-| **Accountant** | Chart of Accounts, Journal Entries, Expenses, Reports |
-| **Warehouse** | Inventory Items, Warehouses, Stock transactions |
-| **Purchasing** | Vendors, Purchase Orders, Bills |
+| Role | What they can access |
+|------|---------------------|
+| **Owner** | Everything — super-admin access across all modules |
+| **System Admin** | User management, roles, platform settings |
+| **Staff** | Operational access to assigned modules + own profile |
+| **User** | Limited / read-only access to assigned features + own profile |
 
 ---
 
