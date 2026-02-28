@@ -220,7 +220,7 @@ Once the business is activated the Owner lands in the **Workspace**. Before the 
 
 ```mermaid
 flowchart LR
-    A([Open Settings]) --> B[Set Default Currency\ne.g. USD, EUR, THB]
+    A([Open Settings]) --> B[Set Default Currency\ne.g. USD, KHR, EUR]
     B --> C[Set Fiscal Year\nStart Month]
     C --> D[Set Tax / VAT Rate\nInclusive or Exclusive]
     D --> E([Finance settings complete ✅])
