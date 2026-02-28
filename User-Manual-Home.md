@@ -21,6 +21,7 @@ Screenshots are described in text so the guide remains useful even when the UI i
 | # | Guide | Who Needs It | What You Can Do |
 |---|-------|-------------|-----------------|
 | 0 | [All Modules (Master Guide)](User-Manual-All-Modules) | Everyone | End-to-end module map and step-by-step quick procedures |
+| 🗺️ | [Create a Business — User Journey Map](User-Journey-Create-Business) | Owner (first-time setup) | End-to-end journey from registration → wizard → activation → operations |
 | 1 | [Getting Started](User-Manual-Getting-Started) | New users / Admins | Create your account, log in, tour the dashboard |
 | 2 | [Business Setup](User-Manual-Business-Setup) | Owner / Admin | Set up your company profile, branches, currencies |
 | 3 | [Users & Access Control](User-Manual-Users-Access-Control) | Admin | Add users, assign roles and permissions |
@@ -39,6 +40,7 @@ Screenshots are described in text so the guide remains useful even when the UI i
 
 | I want to… | Go to |
 |------------|-------|
+| Start from scratch — create a business | [Create a Business — User Journey Map](User-Journey-Create-Business) |
 | Add a new employee login | [Users & Access Control → Add a User](User-Manual-Users-Access-Control#add-a-user) |
 | Add a new product to sell | [Inventory → Add an Inventory Item](User-Manual-Inventory#add-an-inventory-item) |
 | Create a quote for a customer | [Sales → Create a Quotation](User-Manual-Sales#create-a-quotation) |
