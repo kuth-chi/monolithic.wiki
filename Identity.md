@@ -19,6 +19,55 @@ The platform does **not** pre-seed any user accounts. Access is bootstrapped as 
 
 > **Tip:** After the first registration, the sign-up endpoint is not available to arbitrary visitors. New accounts must be created by an existing administrator.
 
+### System Init Probe
+
+The API exposes an anonymous endpoint that the frontend uses to detect whether the system has been initialised:
+
+| Method | Path | Auth | Rate limit |
+|---|---|---|---|
+| `GET` | `/api/v1/auth/has-users` | Anonymous | `FixedPolicy` (200 req/min) |
+
+**Response:**
+
+```json
+{ "hasUsers": false }
+```
+
+Returns `false` on a brand-new installation (no user rows in `AspNetUsers`), `true` otherwise. The response is cached with a two-level strategy:
+
+| Level | Store | TTL |
+|---|---|---|
+| L1 | In-memory | 30 s |
+| L2 | Redis | 5 min |
+
+**Frontend smart routing** (`/`):
+
+```
+hasUsers: true  → redirect /login
+hasUsers: false → redirect /signup  (first-setup mode)
+```
+
+The frontend also guards the `/login` route — a direct visit when no users exist redirects to `/signup` automatically.
+
+### Demo Seed Data Gate
+
+A configuration flag controls whether demo accounts are seeded at startup:
+
+```json
+// appsettings.json  — production default
+"Seed": { "DemoData": { "Enabled": false } }
+
+// appsettings.Development.json
+"Seed": { "DemoData": { "Enabled": true } }
+```
+
+| `Seed:DemoData:Enabled` | What is seeded |
+|---|---|
+| `false` (default) | Roles, permissions, and license mapping only. No user accounts. |
+| `true` | Above + demo users (`admin@example.com`, `sysadmin@example.com`, etc.), businesses, and ownership records. |
+
+> **Note:** Setting this to `true` in production on a database that already has real users will cause a `409 Conflict` on startup. Keep it `false` (default) for all production deployments.
+
 | Role | Who it's assigned to | Access level |
 |---|---|---|
 | **Owner** | First registered user of each business | `*:full` — super-admin bypass |

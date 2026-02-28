@@ -28,6 +28,15 @@ These pages cover the core business workflows with data models, diagrams, sequen
 
 ---
 
+## 🚀 Release Notes
+
+| Date | Summary | Backend | Frontend |
+|------|---------|---------|---------|
+| 2026-02-28 | System init probe + first-setup UX | `v0.7.0` | `v0.6.0` | [Release Notes](Release-2026-02-28-System-Init-Probe) |
+| 2026-02-24 | Finance Chart of Accounts vertical slice | `v0.1.4` | `v0.1.3` | [Release Notes](Release-2026-02-24-Finance-COA) |
+
+---
+
 ## 📖 User Manuals (Step-by-Step Guides)
 
 These guides are written for day-to-day users — no technical knowledge required.
